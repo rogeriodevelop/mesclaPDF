@@ -54,6 +54,9 @@
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
 
+    <!-- JSZip para empacotar múltiplos PDFs -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
     <style>
         body {
             background: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
@@ -114,72 +117,315 @@
         <!-- Main Workspace -->
         <main class="glass-card rounded-3xl shadow-2xl p-6 md:p-8 relative overflow-hidden">
             
-            <!-- Welcome View (Initial State) -->
-            <div id="dropzone" class="border-2 border-dashed border-gray-300 rounded-2xl p-10 md:p-16 text-center cursor-pointer transition-all duration-300 hover:border-indigo-400 group relative bg-white/50">
-                <input type="file" id="fileInput" multiple accept="application/pdf" class="hidden">
-                
-                <div class="flex flex-col items-center gap-4 transition-transform group-hover:scale-105 duration-300">
-                    <div class="w-20 h-20 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center shadow-inner group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-500">
-                        <i data-lucide="plus-circle" class="w-10 h-10"></i>
-                    </div>
-                    <div>
-                        <p class="text-xl font-bold text-gray-800">Clique ou arraste seus PDFs</p>
-                        <p class="text-gray-500 text-sm mt-1">Combine múltiplos arquivos em segundos</p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- List View (Hidden by default) -->
-            <div id="fileListContainer" class="mt-8 hidden space-y-4">
-                <div class="flex justify-between items-center">
-                    <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2">
-                        <i data-lucide="list-ordered" class="w-5 h-5 text-indigo-600"></i>
-                        Ordem de Mesclagem
-                    </h2>
-                    <span id="fileCountBadge" class="bg-indigo-100 text-indigo-700 text-xs font-bold px-3 py-1 rounded-full border border-indigo-200 uppercase tracking-wider">
-                        0 arquivos
+            <!-- Tabs Navigation -->
+            <div class="flex border-b border-gray-200/50 mb-6">
+                <button id="tabMerge" class="flex-1 pb-3 text-sm font-bold border-b-2 border-indigo-600 text-indigo-600 transition-all focus:outline-none">
+                    <span class="flex items-center justify-center gap-2">
+                        <i data-lucide="layers" class="w-4 h-4"></i>
+                        Mesclar
                     </span>
+                </button>
+                <button id="tabSplit" class="flex-1 pb-3 text-sm font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-600 transition-all focus:outline-none">
+                    <span class="flex items-center justify-center gap-2">
+                        <i data-lucide="scissors" class="w-4 h-4"></i>
+                        Dividir
+                    </span>
+                </button>
+                <button id="tabRotate" class="flex-1 pb-3 text-sm font-bold border-b-2 border-transparent text-gray-400 hover:text-gray-600 transition-all focus:outline-none">
+                    <span class="flex items-center justify-center gap-2">
+                        <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+                        Rotacionar
+                    </span>
+                </button>
+            </div>
+
+            <!-- Tab 1: Merge Content -->
+            <div id="mergeTabContent">
+                <!-- Welcome View (Initial State) -->
+                <div id="dropzone" class="border-2 border-dashed border-gray-300 rounded-2xl p-10 md:p-16 text-center cursor-pointer transition-all duration-300 hover:border-indigo-400 group relative bg-white/50">
+                    <input type="file" id="fileInput" multiple accept="application/pdf" class="hidden">
+                    
+                    <div class="flex flex-col items-center gap-4 transition-transform group-hover:scale-105 duration-300">
+                        <div class="w-20 h-20 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center shadow-inner group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-500">
+                            <i data-lucide="plus-circle" class="w-10 h-10"></i>
+                        </div>
+                        <div>
+                            <p class="text-xl font-bold text-gray-800">Clique ou arraste seus PDFs</p>
+                            <p class="text-gray-500 text-sm mt-1">Combine múltiplos arquivos em segundos</p>
+                        </div>
+                    </div>
                 </div>
 
-                <ul id="fileList" class="space-y-3 max-h-[400px] overflow-y-auto pr-2">
-                    <!-- Dinamic Content -->
-                </ul>
+                <!-- List View (Hidden by default) -->
+                <div id="fileListContainer" class="mt-8 hidden space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2">
+                            <i data-lucide="list-ordered" class="w-5 h-5 text-indigo-600"></i>
+                            Ordem de Mesclagem
+                        </h2>
+                        <span id="fileCountBadge" class="bg-indigo-100 text-indigo-700 text-xs font-bold px-3 py-1 rounded-full border border-indigo-200 uppercase tracking-wider">
+                            0 arquivos
+                        </span>
+                    </div>
 
-                <!-- Tooltip Reorder -->
-                <p class="text-[10px] text-gray-400 uppercase font-bold tracking-widest text-center py-2">
-                    Pressione e arraste para reordenar
-                </p>
+                    <ul id="fileList" class="space-y-3 max-h-[400px] overflow-y-auto pr-2">
+                        <!-- Dinamic Content -->
+                    </ul>
 
-                <!-- Actions Barrier -->
-                <div class="pt-6 border-t border-gray-100 grid grid-cols-2 gap-4">
-                    <button id="clearBtn" class="flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-bold text-gray-500 bg-gray-100 hover:bg-red-50 hover:text-red-600 rounded-xl transition-all active:scale-95 group">
-                        <i data-lucide="trash-2" class="w-4 h-4 transition-transform group-hover:rotate-12"></i>
-                        Limpar
-                    </button>
-                    <button id="mergeBtn" class="flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-lg shadow-indigo-200 transition-all active:scale-95 disabled:opacity-50 disabled:grayscale disabled:pointer-events-none">
-                        <i data-lucide="zap" class="w-4 h-4 fill-current"></i>
-                        Mesclar Agora
-                    </button>
+                    <!-- Tooltip Reorder -->
+                    <p class="text-[10px] text-gray-400 uppercase font-bold tracking-widest text-center py-2">
+                        Pressione e arraste para reordenar
+                    </p>
+
+                    <!-- Actions Barrier -->
+                    <div class="pt-6 border-t border-gray-100 grid grid-cols-2 gap-4">
+                        <button id="clearBtn" class="flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-bold text-gray-500 bg-gray-100 hover:bg-red-50 hover:text-red-600 rounded-xl transition-all active:scale-95 group">
+                            <i data-lucide="trash-2" class="w-4 h-4 transition-transform group-hover:rotate-12"></i>
+                            Limpar
+                        </button>
+                        <button id="mergeBtn" class="flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-lg shadow-indigo-200 transition-all active:scale-95 disabled:opacity-50 disabled:grayscale disabled:pointer-events-none">
+                            <i data-lucide="zap" class="w-4 h-4 fill-current"></i>
+                            Mesclar Agora
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Success Area -->
+                <div id="statusArea" class="mt-8 hidden animate-slide-in">
+                    <div class="bg-emerald-50 rounded-2xl p-6 border border-emerald-100 text-center">
+                        <div class="w-12 h-12 bg-emerald-500 text-white rounded-full flex items-center justify-center mx-auto mb-3 shadow-lg shadow-emerald-200">
+                            <i data-lucide="check" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-emerald-900 mb-1">Pronto para download!</h3>
+                        <p class="text-emerald-700/80 text-sm mb-6">Seus PDFs foram unidos com sucesso.</p>
+                        
+                        <a id="downloadLink" href="#" class="flex items-center justify-center gap-3 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 rounded-xl transition-all shadow-xl shadow-emerald-100 active:scale-95">
+                            <i data-lucide="download" class="w-5 h-5"></i>
+                            Baixar PDF Consolidado
+                        </a>
+                        
+                        <button onclick="location.reload()" class="mt-4 text-xs font-bold text-emerald-600 uppercase tracking-widest hover:underline">
+                            Começar Novo Projeto
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            <!-- Success Area -->
-            <div id="statusArea" class="mt-8 hidden animate-slide-in">
-                <div class="bg-emerald-50 rounded-2xl p-6 border border-emerald-100 text-center">
-                    <div class="w-12 h-12 bg-emerald-500 text-white rounded-full flex items-center justify-center mx-auto mb-3 shadow-lg shadow-emerald-200">
-                        <i data-lucide="check" class="w-6 h-6"></i>
+            <!-- Tab 2: Split Content -->
+            <div id="splitTabContent" class="hidden">
+                <!-- Welcome View Split -->
+                <div id="splitDropzone" class="border-2 border-dashed border-gray-300 rounded-2xl p-10 md:p-16 text-center cursor-pointer transition-all duration-300 hover:border-indigo-400 group relative bg-white/50">
+                    <input type="file" id="splitFileInput" accept="application/pdf" class="hidden">
+                    
+                    <div class="flex flex-col items-center gap-4 transition-transform group-hover:scale-105 duration-300">
+                        <div class="w-20 h-20 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center shadow-inner group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-500">
+                            <i data-lucide="scissors" class="w-10 h-10"></i>
+                        </div>
+                        <div>
+                            <p class="text-xl font-bold text-gray-800">Selecione o PDF para dividir</p>
+                            <p class="text-gray-500 text-sm mt-1">Carregue um único arquivo para extrair páginas</p>
+                        </div>
                     </div>
-                    <h3 class="text-xl font-bold text-emerald-900 mb-1">Pronto para download!</h3>
-                    <p class="text-emerald-700/80 text-sm mb-6">Seus PDFs foram unidos com sucesso.</p>
+                </div>
+
+                <!-- Config View Split -->
+                <div id="splitConfigContainer" class="mt-8 hidden space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2">
+                            <i data-lucide="settings" class="w-5 h-5 text-indigo-600"></i>
+                            Configurações de Divisão
+                        </h2>
+                    </div>
+
+                    <!-- PDF Information -->
+                    <div class="flex items-center justify-between p-4 bg-white/80 border border-gray-100 rounded-2xl shadow-sm">
+                        <div class="flex items-center gap-3 overflow-hidden">
+                            <div class="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center flex-shrink-0">
+                                <i data-lucide="file-text" class="w-5 h-5"></i>
+                            </div>
+                            <div class="flex flex-col min-w-0">
+                                <span id="splitFileName" class="text-sm font-bold text-gray-800 truncate pr-2">-</span>
+                                <span id="splitFileInfo" class="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">-</span>
+                            </div>
+                        </div>
+                        <button id="removeSplitFileBtn" class="w-8 h-8 rounded-lg flex items-center justify-center text-gray-300 hover:bg-red-50 hover:text-red-500 transition-all">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <!-- Seleção de Modo de Divisão -->
+                    <div class="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-xl">
+                        <button id="splitModeRangeBtn" class="py-2.5 text-xs font-bold rounded-lg transition-all bg-white text-indigo-600 shadow-sm focus:outline-none">
+                            Extrair Intervalo
+                        </button>
+                        <button id="splitModeLoteBtn" class="py-2.5 text-xs font-bold rounded-lg transition-all text-gray-500 hover:text-gray-700 focus:outline-none">
+                            Dividir em Lotes
+                        </button>
+                    </div>
+
+                    <!-- Configurações Dinâmicas baseadas no Modo -->
+                    <div class="bg-white/50 border border-gray-100 rounded-2xl p-5 space-y-4">
+                        <!-- Modo 1: Intervalo -->
+                        <div id="splitRangeConfig" class="space-y-2">
+                            <label for="pageRangesInput" class="block text-sm font-bold text-gray-700">Intervalo de Páginas:</label>
+                            <input type="text" id="pageRangesInput" placeholder="Ex: 1-3, 5, 7-10" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none text-sm font-medium">
+                            <p class="text-[11px] text-gray-400 leading-normal">
+                                Digite as páginas separadas por vírgula. Ex: <span class="font-bold text-gray-500">1-3, 5</span> extrairá as páginas 1, 2, 3 e 5 em um novo PDF.
+                            </p>
+                        </div>
+
+                        <!-- Modo 2: Lote -->
+                        <div id="splitLoteConfig" class="space-y-2 hidden">
+                            <label for="loteSizeInput" class="block text-sm font-bold text-gray-700">Dividir a cada X páginas:</label>
+                            <input type="number" id="loteSizeInput" min="1" placeholder="Ex: 10" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none text-sm font-medium">
+                            <p id="lotePreviewMessage" class="text-xs font-semibold text-indigo-600 bg-indigo-50/50 p-3 rounded-xl border border-indigo-100/50 leading-relaxed hidden">
+                                -
+                            </p>
+                            <p class="text-[11px] text-gray-400 leading-normal">
+                                O PDF será cortado em partes contendo no máximo o número de páginas indicado, agrupados e baixados em um arquivo ZIP.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Actions -->
+                    <div class="pt-6 border-t border-gray-100 grid grid-cols-2 gap-4">
+                        <button id="clearSplitBtn" class="flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-bold text-gray-500 bg-gray-100 hover:bg-red-50 hover:text-red-600 rounded-xl transition-all active:scale-95 group">
+                            <i data-lucide="trash-2" class="w-4 h-4 transition-transform group-hover:rotate-12"></i>
+                            Limpar
+                        </button>
+                        <button id="executeSplitBtn" class="flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-lg shadow-indigo-200 transition-all active:scale-95">
+                            <i data-lucide="scissors" class="w-4 h-4"></i>
+                            Dividir e Salvar
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Success Area Split -->
+                <div id="splitStatusArea" class="mt-8 hidden animate-slide-in">
+                    <div class="bg-emerald-50 rounded-2xl p-6 border border-emerald-100 text-center">
+                        <div class="w-12 h-12 bg-emerald-500 text-white rounded-full flex items-center justify-center mx-auto mb-3 shadow-lg shadow-emerald-200">
+                            <i data-lucide="check" class="w-6 h-6"></i>
+                        </div>
+                        <h3 id="splitSuccessTitle" class="text-xl font-bold text-emerald-900 mb-1">Pronto para download!</h3>
+                        <p id="splitSuccessDesc" class="text-emerald-700/80 text-sm mb-6">Páginas extraídas com sucesso.</p>
+                        
+                        <a id="splitDownloadLink" href="#" class="flex items-center justify-center gap-3 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 rounded-xl transition-all shadow-xl shadow-emerald-100 active:scale-95">
+                            <i data-lucide="download" class="w-5 h-5"></i>
+                            <span id="splitDownloadText">Baixar PDF Extraído</span>
+                        </a>
+                        
+                        <button id="newSplitBtn" class="mt-4 text-xs font-bold text-emerald-600 uppercase tracking-widest hover:underline">
+                            Começar Novo Projeto
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 3: Rotate Content -->
+            <div id="rotateTabContent" class="hidden">
+                <!-- Welcome View Rotate -->
+                <div id="rotateDropzone" class="border-2 border-dashed border-gray-300 rounded-2xl p-10 md:p-16 text-center cursor-pointer transition-all duration-300 hover:border-indigo-400 group relative bg-white/50">
+                    <input type="file" id="rotateFileInput" accept="application/pdf" class="hidden">
                     
-                    <a id="downloadLink" href="#" class="flex items-center justify-center gap-3 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 rounded-xl transition-all shadow-xl shadow-emerald-100 active:scale-95">
-                        <i data-lucide="download" class="w-5 h-5"></i>
-                        Baixar PDF Consolidado
-                    </a>
-                    
-                    <button onclick="location.reload()" class="mt-4 text-xs font-bold text-emerald-600 uppercase tracking-widest hover:underline">
-                        Começar Novo Projeto
-                    </button>
+                    <div class="flex flex-col items-center gap-4 transition-transform group-hover:scale-105 duration-300">
+                        <div class="w-20 h-20 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center shadow-inner group-hover:bg-indigo-600 group-hover:text-white transition-colors duration-500">
+                            <i data-lucide="rotate-cw" class="w-10 h-10"></i>
+                        </div>
+                        <div>
+                            <p class="text-xl font-bold text-gray-800">Selecione o PDF para rotacionar</p>
+                            <p class="text-gray-500 text-sm mt-1">Carregue um arquivo para corrigir orientação</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Config View Rotate -->
+                <div id="rotateConfigContainer" class="mt-8 hidden space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2">
+                            <i data-lucide="settings" class="w-5 h-5 text-indigo-600"></i>
+                            Configurações de Rotação
+                        </h2>
+                    </div>
+
+                    <!-- PDF Information -->
+                    <div class="flex items-center justify-between p-4 bg-white/80 border border-gray-100 rounded-2xl shadow-sm">
+                        <div class="flex items-center gap-3 overflow-hidden">
+                            <div class="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center flex-shrink-0">
+                                <i data-lucide="file-text" class="w-5 h-5"></i>
+                            </div>
+                            <div class="flex flex-col min-w-0">
+                                <span id="rotateFileName" class="text-sm font-bold text-gray-800 truncate pr-2">-</span>
+                                <span id="rotateFileInfo" class="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">-</span>
+                            </div>
+                        </div>
+                        <button id="removeRotateFileBtn" class="w-8 h-8 rounded-lg flex items-center justify-center text-gray-300 hover:bg-red-50 hover:text-red-500 transition-all">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <!-- Seleção de Modo de Rotação -->
+                    <div class="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-xl">
+                        <button id="rotateModeAllBtn" class="py-2.5 text-xs font-bold rounded-lg transition-all bg-white text-indigo-600 shadow-sm focus:outline-none">
+                            Rotacionar Tudo
+                        </button>
+                        <button id="rotateModeSelectBtn" class="py-2.5 text-xs font-bold rounded-lg transition-all text-gray-500 hover:text-gray-700 focus:outline-none">
+                            Páginas Específicas
+                        </button>
+                    </div>
+
+                    <!-- Configurações Dinâmicas de Rotação -->
+                    <div class="bg-white/50 border border-gray-100 rounded-2xl p-5 space-y-4">
+                        <!-- Campo de Páginas (Apenas para modo seletivo) -->
+                        <div id="rotatePagesConfig" class="space-y-2 hidden">
+                            <label for="rotatePagesInput" class="block text-sm font-bold text-gray-700">Páginas a rotacionar:</label>
+                            <input type="text" id="rotatePagesInput" placeholder="Ex: 1, 3, 5-8" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none text-sm font-medium">
+                            <p class="text-[11px] text-gray-400 leading-normal">
+                                Digite os números das páginas ou intervalos separados por vírgula. Ex: <span class="font-bold text-gray-500">1, 3-5</span>.
+                            </p>
+                        </div>
+
+                        <!-- Ângulo de Rotação -->
+                        <div class="space-y-2">
+                            <label for="rotateAngleSelect" class="block text-sm font-bold text-gray-700">Ângulo de Rotação:</label>
+                            <select id="rotateAngleSelect" class="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none text-sm font-medium">
+                                <option value="90">90° no Sentido Horário</option>
+                                <option value="180">180° (Inverter)</option>
+                                <option value="270">90° no Sentido Anti-Horário</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Actions -->
+                    <div class="pt-6 border-t border-gray-100 grid grid-cols-2 gap-4">
+                        <button id="clearRotateBtn" class="flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-bold text-gray-500 bg-gray-100 hover:bg-red-50 hover:text-red-600 rounded-xl transition-all active:scale-95 group">
+                            <i data-lucide="trash-2" class="w-4 h-4 transition-transform group-hover:rotate-12"></i>
+                            Limpar
+                        </button>
+                        <button id="executeRotateBtn" class="flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-lg shadow-indigo-200 transition-all active:scale-95">
+                            <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+                            Rotacionar e Salvar
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Success Area Rotate -->
+                <div id="rotateStatusArea" class="mt-8 hidden animate-slide-in">
+                    <div class="bg-emerald-50 rounded-2xl p-6 border border-emerald-100 text-center">
+                        <div class="w-12 h-12 bg-emerald-500 text-white rounded-full flex items-center justify-center mx-auto mb-3 shadow-lg shadow-emerald-200">
+                            <i data-lucide="check" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-emerald-900 mb-1">Rotacionado com sucesso!</h3>
+                        <p class="text-emerald-700/80 text-sm mb-6">Páginas rotacionadas localmente com sucesso.</p>
+                        
+                        <a id="rotateDownloadLink" href="#" class="flex items-center justify-center gap-3 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 rounded-xl transition-all shadow-xl shadow-emerald-100 active:scale-95">
+                            <i data-lucide="download" class="w-5 h-5"></i>
+                            <span>Baixar PDF Rotacionado</span>
+                        </a>
+                        
+                        <button id="newRotateBtn" class="mt-4 text-xs font-bold text-emerald-600 uppercase tracking-widest hover:underline">
+                            Começar Novo Projeto
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -191,8 +437,8 @@
                         <div class="absolute inset-0 border-4 border-indigo-600 rounded-full border-t-transparent animate-spin"></div>
                         <i data-lucide="cpu" class="absolute inset-0 m-auto w-8 h-8 text-indigo-600 animate-pulse"></i>
                     </div>
-                    <p class="text-xl font-bold text-gray-800 mb-2">Processando PDF...</p>
-                    <p class="text-sm text-gray-500">Estamos unindo os arquivos localmente. Isso não consome seus dados.</p>
+                    <p id="loadingMessage" class="text-xl font-bold text-gray-800 mb-2">Processando PDF...</p>
+                    <p class="text-sm text-gray-500">Estamos processando os arquivos localmente. Isso não consome seus dados.</p>
                 </div>
             </div>
         </main>
@@ -226,8 +472,19 @@
         // Inicialização de UI
         lucide.createIcons();
 
-        let filesArray = [];
+        // Estados Globais
+        let filesArray = []; // Para Mesclagem
+        let splitFile = null; // Para Divisão (Arquivo Único)
+        let splitPdfDoc = null; // Instância pdf-lib do PDF para divisão
+        let splitTotalPages = 0; // Total de páginas do PDF de divisão
+        let activeSplitMode = 'range'; // 'range' ou 'lote'
         
+        let rotateFile = null; // Para Rotação (Arquivo Único)
+        let rotatePdfDoc = null; // Instância pdf-lib do PDF para rotação
+        let rotateTotalPages = 0; // Total de páginas do PDF de rotação
+        let activeRotateMode = 'all'; // 'all' ou 'select'
+        
+        // Elementos de Mesclagem
         const dropzone = document.getElementById('dropzone');
         const fileInput = document.getElementById('fileInput');
         const fileListContainer = document.getElementById('fileListContainer');
@@ -237,7 +494,206 @@
         const mergeBtn = document.getElementById('mergeBtn');
         const statusArea = document.getElementById('statusArea');
         const downloadLink = document.getElementById('downloadLink');
+
+        // Elementos de Divisão
+        const splitDropzone = document.getElementById('splitDropzone');
+        const splitFileInput = document.getElementById('splitFileInput');
+        const splitConfigContainer = document.getElementById('splitConfigContainer');
+        const splitFileName = document.getElementById('splitFileName');
+        const splitFileInfo = document.getElementById('splitFileInfo');
+        const removeSplitFileBtn = document.getElementById('removeSplitFileBtn');
+        const pageRangesInput = document.getElementById('pageRangesInput');
+        const clearSplitBtn = document.getElementById('clearSplitBtn');
+        const executeSplitBtn = document.getElementById('executeSplitBtn');
+        const splitStatusArea = document.getElementById('splitStatusArea');
+        const splitDownloadLink = document.getElementById('splitDownloadLink');
+        const newSplitBtn = document.getElementById('newSplitBtn');
+        
+        // Novos Elementos de Modo de Divisão
+        const splitModeRangeBtn = document.getElementById('splitModeRangeBtn');
+        const splitModeLoteBtn = document.getElementById('splitModeLoteBtn');
+        const splitRangeConfig = document.getElementById('splitRangeConfig');
+        const splitLoteConfig = document.getElementById('splitLoteConfig');
+        const loteSizeInput = document.getElementById('loteSizeInput');
+        const lotePreviewMessage = document.getElementById('lotePreviewMessage');
+        const splitSuccessTitle = document.getElementById('splitSuccessTitle');
+        const splitSuccessDesc = document.getElementById('splitSuccessDesc');
+        const splitDownloadText = document.getElementById('splitDownloadText');
+
+        // Elementos de Rotação
+        const rotateDropzone = document.getElementById('rotateDropzone');
+        const rotateFileInput = document.getElementById('rotateFileInput');
+        const rotateConfigContainer = document.getElementById('rotateConfigContainer');
+        const rotateFileName = document.getElementById('rotateFileName');
+        const rotateFileInfo = document.getElementById('rotateFileInfo');
+        const removeRotateFileBtn = document.getElementById('removeRotateFileBtn');
+        const rotateModeAllBtn = document.getElementById('rotateModeAllBtn');
+        const rotateModeSelectBtn = document.getElementById('rotateModeSelectBtn');
+        const rotatePagesConfig = document.getElementById('rotatePagesConfig');
+        const rotatePagesInput = document.getElementById('rotatePagesInput');
+        const rotateAngleSelect = document.getElementById('rotateAngleSelect');
+        const clearRotateBtn = document.getElementById('clearRotateBtn');
+        const executeRotateBtn = document.getElementById('executeRotateBtn');
+        const rotateStatusArea = document.getElementById('rotateStatusArea');
+        const rotateDownloadLink = document.getElementById('rotateDownloadLink');
+        const newRotateBtn = document.getElementById('newRotateBtn');
+
+        // Elementos Compartilhados
         const loadingOverlay = document.getElementById('loadingOverlay');
+        const loadingMessage = document.getElementById('loadingMessage');
+        const tabMerge = document.getElementById('tabMerge');
+        const tabSplit = document.getElementById('tabSplit');
+        const tabRotate = document.getElementById('tabRotate');
+        const mergeTabContent = document.getElementById('mergeTabContent');
+        const splitTabContent = document.getElementById('splitTabContent');
+        const rotateTabContent = document.getElementById('rotateTabContent');
+
+        // Controle de Abas
+        function switchTab(activeTab) {
+            // Remove active classes
+            [tabMerge, tabSplit, tabRotate].forEach(tab => {
+                tab.classList.remove('border-indigo-600', 'text-indigo-600');
+                tab.classList.add('border-transparent', 'text-gray-400');
+            });
+            // Hide all contents
+            [mergeTabContent, splitTabContent, rotateTabContent].forEach(content => {
+                content.classList.add('hidden');
+            });
+
+            if (activeTab === 'merge') {
+                tabMerge.classList.add('border-indigo-600', 'text-indigo-600');
+                tabMerge.classList.remove('border-transparent', 'text-gray-400');
+                mergeTabContent.classList.remove('hidden');
+                resetSplitState();
+                resetRotateState();
+            } else if (activeTab === 'split') {
+                tabSplit.classList.add('border-indigo-600', 'text-indigo-600');
+                tabSplit.classList.remove('border-transparent', 'text-gray-400');
+                splitTabContent.classList.remove('hidden');
+                resetMergeState();
+                resetRotateState();
+            } else if (activeTab === 'rotate') {
+                tabRotate.classList.add('border-indigo-600', 'text-indigo-600');
+                tabRotate.classList.remove('border-transparent', 'text-gray-400');
+                rotateTabContent.classList.remove('hidden');
+                resetMergeState();
+                resetSplitState();
+            }
+        }
+
+        tabMerge.addEventListener('click', () => switchTab('merge'));
+        tabSplit.addEventListener('click', () => switchTab('split'));
+        tabRotate.addEventListener('click', () => switchTab('rotate'));
+
+        function resetMergeState() {
+            filesArray = [];
+            updateUI();
+            statusArea.classList.add('hidden');
+        }
+
+        function resetSplitState() {
+            splitFile = null;
+            splitPdfDoc = null;
+            splitTotalPages = 0;
+            pageRangesInput.value = '';
+            loteSizeInput.value = '';
+            lotePreviewMessage.classList.add('hidden');
+            lotePreviewMessage.innerHTML = '-';
+            splitConfigContainer.classList.add('hidden');
+            splitStatusArea.classList.add('hidden');
+            splitDropzone.classList.remove('hidden');
+            splitFileInput.value = '';
+            setSplitMode('range');
+        }
+
+        function resetRotateState() {
+            rotateFile = null;
+            rotatePdfDoc = null;
+            rotateTotalPages = 0;
+            rotatePagesInput.value = '';
+            rotateAngleSelect.value = '90';
+            rotateConfigContainer.classList.add('hidden');
+            rotateStatusArea.classList.add('hidden');
+            rotateDropzone.classList.remove('hidden');
+            rotateFileInput.value = '';
+            setRotateMode('all');
+        }
+
+        // Alternar modos de Split (Intervalo vs Lote)
+        function setSplitMode(mode) {
+            activeSplitMode = mode;
+            if (mode === 'range') {
+                splitModeRangeBtn.classList.add('bg-white', 'text-indigo-600', 'shadow-sm');
+                splitModeRangeBtn.classList.remove('text-gray-500', 'hover:text-gray-700');
+                splitModeLoteBtn.classList.add('text-gray-500', 'hover:text-gray-700');
+                splitModeLoteBtn.classList.remove('bg-white', 'text-indigo-600', 'shadow-sm');
+                splitRangeConfig.classList.remove('hidden');
+                splitLoteConfig.classList.add('hidden');
+            } else {
+                splitModeLoteBtn.classList.add('bg-white', 'text-indigo-600', 'shadow-sm');
+                splitModeLoteBtn.classList.remove('text-gray-500', 'hover:text-gray-700');
+                splitModeRangeBtn.classList.add('text-gray-500', 'hover:text-gray-700');
+                splitModeRangeBtn.classList.remove('bg-white', 'text-indigo-600', 'shadow-sm');
+                splitLoteConfig.classList.remove('hidden');
+                splitRangeConfig.classList.add('hidden');
+                updateLotePreview();
+            }
+        }
+
+        splitModeRangeBtn.addEventListener('click', () => setSplitMode('range'));
+        splitModeLoteBtn.addEventListener('click', () => setSplitMode('lote'));
+
+        // Prévia do Lote em tempo real
+        function updateLotePreview() {
+            const size = parseInt(loteSizeInput.value, 10);
+            if (isNaN(size) || size <= 0 || !splitTotalPages) {
+                lotePreviewMessage.classList.add('hidden');
+                return;
+            }
+
+            const numFiles = Math.ceil(splitTotalPages / size);
+            const fullLotes = Math.floor(splitTotalPages / size);
+            const rest = splitTotalPages % size;
+
+            let msg = `Serão gerados <strong>${numFiles} arquivo(s) PDF</strong>:<br>`;
+            if (rest === 0) {
+                msg += `• ${numFiles} arquivo(s) com exatamente ${size} página(s).`;
+            } else {
+                if (fullLotes > 0) {
+                    msg += `• ${fullLotes} arquivo(s) com ${size} página(s).<br>`;
+                    msg += `• 1 arquivo final com ${rest} página(s).`;
+                } else {
+                    msg += `• 1 arquivo com ${rest} página(s).`;
+                }
+            }
+
+            lotePreviewMessage.innerHTML = msg;
+            lotePreviewMessage.classList.remove('hidden');
+        }
+
+        loteSizeInput.addEventListener('input', updateLotePreview);
+
+        // Alternar modos de Rotação (Tudo vs Específicas)
+        function setRotateMode(mode) {
+            activeRotateMode = mode;
+            if (mode === 'all') {
+                rotateModeAllBtn.classList.add('bg-white', 'text-indigo-600', 'shadow-sm');
+                rotateModeAllBtn.classList.remove('text-gray-500', 'hover:text-gray-700');
+                rotateModeSelectBtn.classList.add('text-gray-500', 'hover:text-gray-700');
+                rotateModeSelectBtn.classList.remove('bg-white', 'text-indigo-600', 'shadow-sm');
+                rotatePagesConfig.classList.add('hidden');
+            } else {
+                rotateModeSelectBtn.classList.add('bg-white', 'text-indigo-600', 'shadow-sm');
+                rotateModeSelectBtn.classList.remove('text-gray-500', 'hover:text-gray-700');
+                rotateModeAllBtn.classList.add('text-gray-500', 'hover:text-gray-700');
+                rotateModeAllBtn.classList.remove('bg-white', 'text-indigo-600', 'shadow-sm');
+                rotatePagesConfig.classList.remove('hidden');
+                rotatePagesInput.focus();
+            }
+        }
+
+        rotateModeAllBtn.addEventListener('click', () => setRotateMode('all'));
+        rotateModeSelectBtn.addEventListener('click', () => setRotateMode('select'));
 
         // SortableJS
         new Sortable(fileList, {
@@ -250,7 +706,7 @@
             },
         });
 
-        // Eventos de Upload
+        // Eventos de Upload (Mesclar)
         dropzone.addEventListener('click', () => fileInput.click());
         
         ['dragenter', 'dragover'].forEach(eventName => {
@@ -273,14 +729,70 @@
             fileInput.value = ''; 
         });
 
-        // Processamento de Arquivos
+        // Eventos de Upload (Dividir)
+        splitDropzone.addEventListener('click', () => splitFileInput.click());
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            splitDropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                splitDropzone.classList.add('dropzone-active');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            splitDropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                splitDropzone.classList.remove('dropzone-active');
+            });
+        });
+
+        splitDropzone.addEventListener('drop', (e) => {
+            if (e.dataTransfer.files.length > 0) {
+                handleSplitFile(e.dataTransfer.files[0]);
+            }
+        });
+        splitFileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleSplitFile(e.target.files[0]);
+            }
+            splitFileInput.value = '';
+        });
+
+        // Eventos de Upload (Rotacionar)
+        rotateDropzone.addEventListener('click', () => rotateFileInput.click());
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            rotateDropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                rotateDropzone.classList.add('dropzone-active');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            rotateDropzone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                rotateDropzone.classList.remove('dropzone-active');
+            });
+        });
+
+        rotateDropzone.addEventListener('drop', (e) => {
+            if (e.dataTransfer.files.length > 0) {
+                handleRotateFile(e.dataTransfer.files[0]);
+            }
+        });
+        rotateFileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleRotateFile(e.target.files[0]);
+            }
+            rotateFileInput.value = '';
+        });
+
+        // Processamento de Arquivos (Mesclar)
         async function handleFiles(files) {
             let validFilesAdded = false;
             
             for (const file of files) {
                 if (file.type === 'application/pdf') {
-                    // Verificação Otimista de Segurança (Gargalo 1: Arquivos Corrompidos ou Senha)
-                    // Não carregamos tudo aqui para economizar memória inicial
                     filesArray.push({
                         id: crypto.randomUUID(),
                         file: file,
@@ -295,7 +807,7 @@
             if (validFilesAdded) {
                 updateUI();
                 statusArea.classList.add('hidden');
-                dropzone.classList.add('hidden'); // Alterna para modo lista
+                dropzone.classList.add('hidden');
             }
         }
 
@@ -344,15 +856,14 @@
         };
 
         clearBtn.addEventListener('click', () => {
-            filesArray = [];
-            updateUI();
-            statusArea.classList.add('hidden');
+            resetMergeState();
         });
 
         // Lógica de Mesclagem de Alta Performance
         mergeBtn.addEventListener('click', async () => {
             if (filesArray.length < 2) return;
 
+            loadingMessage.textContent = "Processando PDF...";
             loadingOverlay.classList.remove('hidden');
             
             try {
@@ -363,7 +874,6 @@
                         const arrayBuffer = await item.file.arrayBuffer();
                         const pdf = await PDFLib.PDFDocument.load(arrayBuffer);
                         
-                        // Gargalo 2: Senha (PDF-Lib lança erro se precisar de senha)
                         const copiedPages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
                         copiedPages.forEach((page) => mergedPdf.addPage(page));
                     } catch (fileErr) {
@@ -389,9 +899,316 @@
             }
         });
 
+        // Processamento de Arquivos (Dividir)
+        async function handleSplitFile(file) {
+            if (file.type !== 'application/pdf') {
+                showToast("Por favor, selecione apenas arquivos PDF.", "error");
+                return;
+            }
+
+            loadingMessage.textContent = "Lendo informações do PDF...";
+            loadingOverlay.classList.remove('hidden');
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                splitPdfDoc = await PDFLib.PDFDocument.load(arrayBuffer);
+                splitTotalPages = splitPdfDoc.getPageCount();
+                splitFile = file;
+
+                // Atualizar UI de informações
+                splitFileName.textContent = file.name;
+                const fileSizeMB = (file.size / (1024 * 1024)).toFixed(2);
+                splitFileInfo.textContent = `${fileSizeMB} MB | ${splitTotalPages} página${splitTotalPages > 1 ? 's' : ''}`;
+
+                splitDropzone.classList.add('hidden');
+                splitConfigContainer.classList.remove('hidden');
+                splitStatusArea.classList.add('hidden');
+                
+                setSplitMode('range');
+
+            } catch (err) {
+                console.error(err);
+                showToast("Erro ao carregar o PDF. Ele pode estar corrompido ou protegido por senha.", "error");
+                resetSplitState();
+            } finally {
+                loadingOverlay.classList.add('hidden');
+            }
+        }
+
+        // Remover arquivo de split
+        removeSplitFileBtn.addEventListener('click', () => {
+            resetSplitState();
+        });
+        clearSplitBtn.addEventListener('click', () => {
+            resetSplitState();
+        });
+        newSplitBtn.addEventListener('click', () => {
+            resetSplitState();
+        });
+
+        // Processamento de Arquivos (Rotacionar)
+        async function handleRotateFile(file) {
+            if (file.type !== 'application/pdf') {
+                showToast("Por favor, selecione apenas arquivos PDF.", "error");
+                return;
+            }
+
+            loadingMessage.textContent = "Lendo informações do PDF...";
+            loadingOverlay.classList.remove('hidden');
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                rotatePdfDoc = await PDFLib.PDFDocument.load(arrayBuffer);
+                rotateTotalPages = rotatePdfDoc.getPageCount();
+                rotateFile = file;
+
+                // Atualizar UI de informações
+                rotateFileName.textContent = file.name;
+                const fileSizeMB = (file.size / (1024 * 1024)).toFixed(2);
+                rotateFileInfo.textContent = `${fileSizeMB} MB | ${rotateTotalPages} página${rotateTotalPages > 1 ? 's' : ''}`;
+
+                rotateDropzone.classList.add('hidden');
+                rotateConfigContainer.classList.remove('hidden');
+                rotateStatusArea.classList.add('hidden');
+                setRotateMode('all');
+
+            } catch (err) {
+                console.error(err);
+                showToast("Erro ao carregar o PDF. Ele pode estar corrompido ou protegido por senha.", "error");
+                resetRotateState();
+            } finally {
+                loadingOverlay.classList.add('hidden');
+            }
+        }
+
+        // Eventos dos botões de exclusão/limpeza do Rotate
+        removeRotateFileBtn.addEventListener('click', () => resetRotateState());
+        clearRotateBtn.addEventListener('click', () => resetRotateState());
+        newRotateBtn.addEventListener('click', () => resetRotateState());
+
+        // Parser do Intervalo de Páginas
+        function parsePageRanges(rangeStr, maxPages) {
+            const pages = new Set();
+            const parts = rangeStr.split(',');
+
+            for (let part of parts) {
+                part = part.trim();
+                if (!part) continue;
+
+                if (part.includes('-')) {
+                    const range = part.split('-');
+                    if (range.length !== 2) return null; // Formato inválido
+
+                    const start = parseInt(range[0].trim(), 10);
+                    const end = parseInt(range[1].trim(), 10);
+
+                    if (isNaN(start) || isNaN(end) || start <= 0 || end <= 0 || start > end) {
+                        return null; // Valores inválidos
+                    }
+
+                    if (start > maxPages || end > maxPages) {
+                        return false; // Excede limite de páginas
+                    }
+
+                    for (let i = start; i <= end; i++) {
+                        pages.add(i - 1); // Base zero
+                    }
+                } else {
+                    const pageNum = parseInt(part, 10);
+                    if (isNaN(pageNum) || pageNum <= 0) {
+                        return null; // Inválido
+                    }
+
+                    if (pageNum > maxPages) {
+                        return false; // Excede limite de páginas
+                    }
+
+                    pages.add(pageNum - 1); // Base zero
+                }
+            }
+
+            return pages.size > 0 ? Array.from(pages).sort((a, b) => a - b) : null;
+        }
+
+        // Executar Divisão
+        executeSplitBtn.addEventListener('click', async () => {
+            if (!splitFile || !splitPdfDoc) return;
+
+            const origName = splitFile.name.replace(/\.pdf$/i, '');
+
+            // MODO 1: INTERVALO PERSONALIZADO
+            if (activeSplitMode === 'range') {
+                const rangeStr = pageRangesInput.value.trim();
+                if (!rangeStr) {
+                    showToast("Por favor, digite o intervalo de páginas desejado.", "error");
+                    return;
+                }
+
+                const pageIndices = parsePageRanges(rangeStr, splitTotalPages);
+
+                if (pageIndices === null) {
+                    showToast("Formato de páginas inválido. Use números separados por vírgula ou hífen. Ex: 1-3, 5", "error");
+                    return;
+                }
+
+                if (pageIndices === false) {
+                    showToast(`Página fora dos limites. O documento possui apenas ${splitTotalPages} página${splitTotalPages > 1 ? 's' : ''}.`, "error");
+                    return;
+                }
+
+                loadingMessage.textContent = "Extraindo páginas...";
+                loadingOverlay.classList.remove('hidden');
+
+                try {
+                    const newPdf = await PDFLib.PDFDocument.create();
+                    const copiedPages = await newPdf.copyPages(splitPdfDoc, pageIndices);
+                    copiedPages.forEach(page => newPdf.addPage(page));
+
+                    const newPdfBytes = await newPdf.save();
+                    const blob = new Blob([newPdfBytes], { type: 'application/pdf' });
+                    const url = URL.createObjectURL(blob);
+
+                    // Configurar download
+                    splitDownloadLink.href = url;
+                    splitDownloadLink.download = `${origName}_extraido.pdf`;
+
+                    splitSuccessTitle.textContent = "Pronto para download!";
+                    splitSuccessDesc.textContent = "Páginas extraídas com sucesso.";
+                    splitDownloadText.textContent = "Baixar PDF Extraído";
+
+                    splitConfigContainer.classList.add('hidden');
+                    splitStatusArea.classList.remove('hidden');
+
+                } catch (err) {
+                    console.error(err);
+                    showToast("Erro ao processar e dividir o arquivo PDF.", "error");
+                } finally {
+                    loadingOverlay.classList.add('hidden');
+                }
+            } 
+            // MODO 2: DIVISÃO EM LOTES (GRUPOS)
+            else if (activeSplitMode === 'lote') {
+                const loteSize = parseInt(loteSizeInput.value, 10);
+                if (isNaN(loteSize) || loteSize <= 0) {
+                    showToast("Por favor, digite um tamanho de lote válido (maior que 0).", "error");
+                    return;
+                }
+                if (loteSize > splitTotalPages) {
+                    showToast(`O tamanho do lote não pode ser maior que o total de páginas (${splitTotalPages}).`, "error");
+                    return;
+                }
+
+                loadingMessage.textContent = "Dividindo e compactando PDF...";
+                loadingOverlay.classList.remove('hidden');
+
+                try {
+                    const zip = new JSZip();
+                    let partNum = 1;
+
+                    for (let i = 0; i < splitTotalPages; i += loteSize) {
+                        const newPdf = await PDFLib.PDFDocument.create();
+                        const pageIndices = [];
+                        
+                        for (let j = i; j < i + loteSize && j < splitTotalPages; j++) {
+                            pageIndices.push(j);
+                        }
+
+                        const copiedPages = await newPdf.copyPages(splitPdfDoc, pageIndices);
+                        copiedPages.forEach(page => newPdf.addPage(page));
+
+                        const pdfBytes = await newPdf.save();
+                        zip.file(`${origName}_Parte_${partNum}.pdf`, pdfBytes);
+                        partNum++;
+                    }
+
+                    const zipBlob = await zip.generateAsync({ type: 'blob' });
+                    const url = URL.createObjectURL(zipBlob);
+
+                    splitDownloadLink.href = url;
+                    splitDownloadLink.download = `${origName}_dividido.zip`;
+
+                    splitSuccessTitle.textContent = "Arquivos compactados!";
+                    splitSuccessDesc.textContent = `PDF dividido com sucesso em ${partNum - 1} partes e agrupado em um arquivo ZIP.`;
+                    splitDownloadText.textContent = "Baixar Arquivos ZIP";
+
+                    splitConfigContainer.classList.add('hidden');
+                    splitStatusArea.classList.remove('hidden');
+
+                } catch (err) {
+                    console.error(err);
+                    showToast("Erro ao processar e dividir o arquivo PDF em lotes.", "error");
+                } finally {
+                    loadingOverlay.classList.add('hidden');
+                }
+            }
+        });
+
+        // Executar Rotação
+        executeRotateBtn.addEventListener('click', async () => {
+            if (!rotateFile || !rotatePdfDoc) return;
+
+            const angle = parseInt(rotateAngleSelect.value, 10);
+            let pageIndices = [];
+
+            if (activeRotateMode === 'all') {
+                for (let i = 0; i < rotateTotalPages; i++) {
+                    pageIndices.push(i);
+                }
+            } else {
+                const rangeStr = rotatePagesInput.value.trim();
+                if (!rangeStr) {
+                    showToast("Por favor, digite as páginas que deseja rotacionar.", "error");
+                    return;
+                }
+
+                const parsedIndices = parsePageRanges(rangeStr, rotateTotalPages);
+                if (parsedIndices === null) {
+                    showToast("Formato de páginas inválido. Ex: 1, 3-5", "error");
+                    return;
+                }
+                if (parsedIndices === false) {
+                    showToast(`Página fora dos limites. O documento possui apenas ${rotateTotalPages} página(s).`, "error");
+                    return;
+                }
+                pageIndices = parsedIndices;
+            }
+
+            loadingMessage.textContent = "Rotacionando páginas...";
+            loadingOverlay.classList.remove('hidden');
+
+            try {
+                const pages = rotatePdfDoc.getPages();
+                pageIndices.forEach(idx => {
+                    const page = pages[idx];
+                    const currentRotation = page.getRotation().angle;
+                    page.setRotation(PDFLib.degrees((currentRotation + angle) % 360));
+                });
+
+                const rotatedPdfBytes = await rotatePdfDoc.save();
+                const blob = new Blob([rotatedPdfBytes], { type: 'application/pdf' });
+                const url = URL.createObjectURL(blob);
+
+                const origName = rotateFile.name.replace(/\.pdf$/i, '');
+                rotateDownloadLink.href = url;
+                rotateDownloadLink.download = `${origName}_rotacionado.pdf`;
+
+                rotateConfigContainer.classList.add('hidden');
+                rotateStatusArea.classList.remove('hidden');
+
+                // Recarrega em memória para permitir rotações cumulativas adicionais se o usuário desejar
+                rotatePdfDoc = await PDFLib.PDFDocument.load(rotatedPdfBytes);
+
+            } catch (err) {
+                console.error(err);
+                showToast("Erro ao processar e rotacionar o arquivo PDF.", "error");
+            } finally {
+                loadingOverlay.classList.add('hidden');
+            }
+        });
+
         // Auxiliar: Simple Toast
         function showToast(msg, type) {
-            alert(msg); // Placeholder para um toast elegante
+            alert(msg); // Mantido o alerta simples por enquanto
         }
     </script>
 </body>
